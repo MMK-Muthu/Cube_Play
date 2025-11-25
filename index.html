@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Breakout Game</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .game-container {
+            position: relative;
+            width: 800px;
+            height: 600px;
+            background: #d3d3d3;
+            border: 5px solid #2c3e50;
+            border-radius: 10px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+            overflow: hidden;
+        }
+
+        #gameCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        .ui {
+            position: absolute;
+            top: 10px;
+            left: 0;
+            right: 0;
+            display: flex;
+            justify-content: space-between;
+            padding: 0 20px;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        .score, .lives {
+            background: rgba(255, 255, 255, 0.9);
+            padding: 10px 20px;
+            border-radius: 20px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: #3498db;
+            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.2);
+        }
+
+        .game-over {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(255, 255, 255, 0.95);
+            padding: 40px 60px;
+            border-radius: 20px;
+            text-align: center;
+            z-index: 100;
+            display: none;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+        }
+
+        .game-over.show {
+            display: block;
+        }
+
+        .game-over h2 {
+            font-size: 2.5rem;
+            margin-bottom: 20px;
+            color: #e74c3c;
+        }
+
+        .game-over p {
+            font-size: 1.2rem;
+            color: #666;
+            margin-bottom: 20px;
+        }
+
+        .btn {
+            padding: 12px 30px;
+            font-size: 1rem;
+            font-weight: bold;
+            border: none;
+            border-radius: 25px;
+            cursor: pointer;
+            background: linear-gradient(135deg, #3498db, #2980b9);
+            color: white;
+            transition: all 0.3s ease;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
+        }
+
+        .instructions {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(255, 255, 255, 0.95);
+            padding: 12px 25px;
+            border-radius: 20px;
+            font-size: 1rem;
+            color: #666;
+            z-index: 100;
+            pointer-events: none;
+            font-weight: 500;
+            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.2);
+        }
+
+        @media (max-width: 850px) {
+            .game-container {
+                width: 100vw;
+                height: 75vh;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <div class="ui">
+            <div class="score">Score: <span id="score">0</span></div>
+            <div class="lives">Lives: <span id="lives">3</span></div>
+        </div>
+
+        <canvas id="gameCanvas"></canvas>
+
+        <div class="game-over" id="gameOver">
+            <h2 id="gameOverTitle">Game Over!</h2>
+            <p id="gameOverMessage">You ran out of lives!</p>
+            <p>Final Score: <span id="finalScore">0</span></p>
+            <button class="btn" onclick="restartGame()">Play Again</button>
+        </div>
+
+        <div class="game-over" id="gameWin">
+            <h2 style="color: #27ae60;">You Win! 🎉</h2>
+            <p>Congratulations! You cleared all blocks!</p>
+            <p>Final Score: <span id="winScore">0</span></p>
+            <button class="btn" onclick="restartGame()">Play Again</button>
+        </div>
+    </div>
+
+    <div class="instructions">
+        Use Mouse or Arrow Keys to move paddle
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // Set canvas size
+        canvas.width = 800;
+        canvas.height = 600;
+
+        // Game state
+        let score = 0;
+        let lives = 3;
+        let gameRunning = true;
+        let paddleX = canvas.width / 2 - 50;
+        let ballX = canvas.width / 2;
+        let ballY = canvas.height - 100;
+        let ballSpeedX = 4;
+        let ballSpeedY = -4;
+        const ballRadius = 10;
+        const paddleWidth = 100;
+        const paddleHeight = 15;
+        const paddleY = canvas.height - 30;
+
+        // Unique colors for blocks
+        const blockColors = [
+            '#FF6B6B', // Red
+            '#4ECDC4', // Turquoise
+            '#45B7D1', // Blue
+            '#FFA07A', // Light Salmon
+            '#98D8C8', // Mint
+            '#F7DC6F', // Yellow
+            '#BB8FCE', // Purple
+            '#85C1E2', // Sky Blue
+            '#FF8A80', // Coral
+            '#81C784'  // Green
+        ];
+
+        // Blocks configuration
+        const blockRows = 5;
+        const blockCols = 8;
+        const blockWidth = 80;
+        const blockHeight = 30;
+        const blockPadding = 10;
+        const blockOffsetTop = 50;
+        const blockOffsetLeft = (canvas.width - (blockCols * (blockWidth + blockPadding) - blockPadding)) / 2;
+
+        let blocks = [];
+
+        // Initialize blocks
+        function initBlocks() {
+            blocks = [];
+            for (let row = 0; row < blockRows; row++) {
+                for (let col = 0; col < blockCols; col++) {
+                    blocks.push({
+                        x: blockOffsetLeft + col * (blockWidth + blockPadding),
+                        y: blockOffsetTop + row * (blockHeight + blockPadding),
+                        width: blockWidth,
+                        height: blockHeight,
+                        color: blockColors[row % blockColors.length],
+                        destroyed: false
+                    });
+                }
+            }
+        }
+
+        // Draw functions
+        function drawPaddle() {
+            ctx.fillStyle = '#3498db';
+            ctx.fillRect(paddleX, paddleY, paddleWidth, paddleHeight);
+            ctx.strokeStyle = '#2980b9';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(paddleX, paddleY, paddleWidth, paddleHeight);
+        }
+
+        function drawBall() {
+            ctx.beginPath();
+            ctx.arc(ballX, ballY, ballRadius, 0, Math.PI * 2);
+            ctx.fillStyle = '#3498db';
+            ctx.fill();
+            ctx.strokeStyle = '#2980b9';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        }
+
+        function drawBlocks() {
+            blocks.forEach(block => {
+                if (!block.destroyed) {
+                    ctx.fillStyle = block.color;
+                    ctx.fillRect(block.x, block.y, block.width, block.height);
+                    ctx.strokeStyle = '#2c3e50';
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(block.x, block.y, block.width, block.height);
+                }
+            });
+        }
+
+        // Collision detection
+        function checkBlockCollision() {
+            blocks.forEach(block => {
+                if (!block.destroyed) {
+                    if (ballX + ballRadius > block.x &&
+                        ballX - ballRadius < block.x + block.width &&
+                        ballY + ballRadius > block.y &&
+                        ballY - ballRadius < block.y + block.height) {
+                        block.destroyed = true;
+                        score += 10;
+                        document.getElementById('score').textContent = score;
+                        
+                        // Reverse ball direction
+                        ballSpeedY = -ballSpeedY;
+                        
+                        // Check if all blocks destroyed
+                        if (blocks.every(b => b.destroyed)) {
+                            gameWin();
+                        }
+                    }
+                }
+            });
+        }
+
+        function checkPaddleCollision() {
+            if (ballY + ballRadius > paddleY &&
+                ballY - ballRadius < paddleY + paddleHeight &&
+                ballX + ballRadius > paddleX &&
+                ballX - ballRadius < paddleX + paddleWidth) {
+                
+                // Calculate hit position on paddle (0 to 1)
+                const hitPos = (ballX - paddleX) / paddleWidth;
+                
+                // Adjust angle based on hit position
+                const angle = (hitPos - 0.5) * Math.PI / 3; // -60 to 60 degrees
+                const speed = Math.sqrt(ballSpeedX * ballSpeedX + ballSpeedY * ballSpeedY);
+                
+                ballSpeedX = Math.sin(angle) * speed;
+                ballSpeedY = -Math.abs(Math.cos(angle) * speed);
+                
+                // Ensure minimum speed
+                if (Math.abs(ballSpeedX) < 2) {
+                    ballSpeedX = ballSpeedX > 0 ? 2 : -2;
+                }
+            }
+        }
+
+        function checkWallCollision() {
+            // Left and right walls
+            if (ballX - ballRadius < 0 || ballX + ballRadius > canvas.width) {
+                ballSpeedX = -ballSpeedX;
+            }
+            
+            // Top wall
+            if (ballY - ballRadius < 0) {
+                ballSpeedY = -ballSpeedY;
+            }
+            
+            // Bottom wall (lose life)
+            if (ballY + ballRadius > canvas.height) {
+                lives--;
+                document.getElementById('lives').textContent = lives;
+                
+                if (lives <= 0) {
+                    gameOver();
+                } else {
+                    resetBall();
+                }
+            }
+        }
+
+        function resetBall() {
+            ballX = canvas.width / 2;
+            ballY = canvas.height - 100;
+            ballSpeedX = 4 * (Math.random() > 0.5 ? 1 : -1);
+            ballSpeedY = -4;
+        }
+
+        // Game loop
+        function update() {
+            if (!gameRunning) return;
+
+            // Update ball position
+            ballX += ballSpeedX;
+            ballY += ballSpeedY;
+
+            // Check collisions
+            checkWallCollision();
+            checkPaddleCollision();
+            checkBlockCollision();
+        }
+
+        function draw() {
+            // Clear canvas
+            ctx.fillStyle = '#d3d3d3';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Draw game elements
+            drawBlocks();
+            drawPaddle();
+            drawBall();
+        }
+
+        function gameLoop() {
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Input handling
+        let mouseX = canvas.width / 2;
+
+        canvas.addEventListener('mousemove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            mouseX = e.clientX - rect.left;
+            paddleX = Math.max(0, Math.min(canvas.width - paddleWidth, mouseX - paddleWidth / 2));
+        });
+
+        let keys = {};
+        document.addEventListener('keydown', (e) => {
+            keys[e.key] = true;
+        });
+
+        document.addEventListener('keyup', (e) => {
+            keys[e.key] = false;
+        });
+
+        function handleKeyboard() {
+            if (keys['ArrowLeft'] || keys['a'] || keys['A']) {
+                paddleX = Math.max(0, paddleX - 8);
+            }
+            if (keys['ArrowRight'] || keys['d'] || keys['D']) {
+                paddleX = Math.min(canvas.width - paddleWidth, paddleX + 8);
+            }
+        }
+
+        // Enhanced game loop with keyboard
+        function enhancedGameLoop() {
+            handleKeyboard();
+            update();
+            draw();
+            requestAnimationFrame(enhancedGameLoop);
+        }
+
+        // Game state functions
+        function gameOver() {
+            gameRunning = false;
+            document.getElementById('finalScore').textContent = score;
+            document.getElementById('gameOver').classList.add('show');
+        }
+
+        function gameWin() {
+            gameRunning = false;
+            document.getElementById('winScore').textContent = score;
+            document.getElementById('gameWin').classList.add('show');
+        }
+
+        function restartGame() {
+            score = 0;
+            lives = 3;
+            gameRunning = true;
+            document.getElementById('score').textContent = score;
+            document.getElementById('lives').textContent = lives;
+            document.getElementById('gameOver').classList.remove('show');
+            document.getElementById('gameWin').classList.remove('show');
+            
+            initBlocks();
+            resetBall();
+            paddleX = canvas.width / 2 - 50;
+        }
+
+        // Initialize and start game
+        initBlocks();
+        enhancedGameLoop();
+    </script>
+</body>
+</html>
+
